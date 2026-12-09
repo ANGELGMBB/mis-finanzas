@@ -145,7 +145,6 @@ main{padding-top:28px}
     <div id="futs"></div>
     <button class="btn" onclick="openForm('futuro')">+ Nuevo gasto futuro</button>
     <h2 style="margin-top:36px">Pagos recurrentes · cada mes</h2>
-    <p style="color:var(--mut);font-size:14px;margin:-4px 0 14px">Renta, internet, suscripciones… los que pagas el mismo día cada mes.</p>
     <div id="recs"></div>
     <button class="btn" onclick="openForm('rec')">+ Nuevo pago recurrente</button>
   </section>
@@ -289,6 +288,8 @@ async function connect(){
 const ymOf=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1);
 const recFecha=(r,ym)=>{const[y,m]=ym.split('-').map(Number);return ym+'-'+pad(Math.min(r.dia,new Date(y,m,0).getDate()))};
 const recPagado=(r,ym)=>!!(r.pagos||{})[ym];
+const recAp=(r,ym)=>((r.apt||{})[ym])||0;
+const recFalta=(r,ym)=>recPagado(r,ym)?0:Math.max(0,r2(r.monto-recAp(r,ym)));
 const recNext=r=>{const ym=mesAct();if(!recPagado(r,ym))return recFecha(r,ym);const d=pd(ym+'-01');d.setMonth(d.getMonth()+1);return recFecha(r,ymOf(d))};
 
 // ---- Cálculos ----
@@ -298,7 +299,7 @@ function totals(){
   const mm=delMes(),g=mm.filter(m=>m.t==='gasto').reduce((a,b)=>a+b.monto,0),i=mm.filter(m=>m.t==='ingreso').reduce((a,b)=>a+b.monto,0);
   const ah=S.meta.reduce((a,b)=>a+(b.ahorrado||0),0)+S.fut.filter(f=>!f.pagado).reduce((a,b)=>a+(b.apartado||0),0);
   const f30=S.fut.filter(f=>!f.pagado&&dias(f.fecha)<=30).reduce((a,b)=>a+b.monto-(b.apartado||0),0);
-  const r30=S.rec.filter(r=>dias(recNext(r))<=30).reduce((a,r)=>a+r.monto,0);
+  const r30=S.rec.filter(r=>dias(recNext(r))<=30).reduce((a,r)=>a+(recPagado(r,mesAct())?r.monto:recFalta(r,mesAct())),0);
   return{g,i,ah,f30:f30+r30};
 }
 
@@ -339,10 +340,10 @@ function render(){
     return `<div class="card" style="${f.pagado?'opacity:.55':''}"><div class="h"><b>${esc(f.nombre)}</b><span class="num nowrap">${fm(f.monto)}</span></div><div class="meta">${esc(f.cat)} · ${fd(f.fecha)} ${f.pagado?'<span class="tag">Pagado</span>':futTag(f)}</div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">Apartado ${fm(f.apartado||0)} · faltan ${fm(Math.max(0,f.monto-(f.apartado||0)))}</div>${f.pagado?`<div class="acts"><button class="btn sm" onclick="openCal('fut','${f.id}')">Calendario</button><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`:`<div class="acts"><button class="btn pri sm" onclick="openForm('apartar','${f.id}')">+ Apartar</button><button class="btn sm" onclick="openCal('fut','${f.id}')">Calendario</button><button class="btn sm" onclick="pagar('${f.id}')">Marcar pagado</button><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`}</div>`}).join(''):'<div class="empty">Agrega pagos que sabes que vienen: inscripción, regalos de diciembre, seguro del auto…</div>';
   // recurrentes
   const ymA=mesAct(),rs=[...S.rec].sort((a,b)=>a.dia-b.dia);
-  const recMes=rs.reduce((a,r)=>a+r.monto,0),recPend=rs.filter(r=>!recPagado(r,ymA)).reduce((a,r)=>a+r.monto,0);
-  $('recs').innerHTML=rs.length?`<div class="calsum" style="margin-top:0"><span>Total al mes · falta pagar este mes</span><b>${fm(recMes)} · ${fm(recPend)}</b></div>`+rs.map(r=>{const pg=recPagado(r,ymA),fe=recFecha(r,ymA),d=dias(fe);
-    const st=pg?'<span class="tag">Pagado este mes</span>':d<0?'<span class="tag warn">Vencido</span>':d===0?'<span class="tag warn">Hoy</span>':`<span class="tag">en ${d} día${d===1?'':'s'}</span>`;
-    return `<div class="card"><div class="h"><b>${esc(r.nombre)}</b><span class="num nowrap">${fm(r.monto)}</span></div><div class="meta">Cada día ${r.dia} · ${esc(r.cat)}${r.ap&&apName(r.ap)?' · sale de '+esc(apName(r.ap)):''} ${st}</div><div class="meta">${pg?'Próximo: '+fd(recNext(r)):'Este mes: '+fd(fe)}</div><div class="acts">${pg?`<button class="btn sm" onclick="recDesmarcar('${r.id}')">Desmarcar</button>`:`<button class="btn pri sm" onclick="recPagar('${r.id}')">Marcar pagado</button>`}<button class="btn sm" onclick="openForm('rec','${r.id}')">Editar</button><button class="btn sm" onclick="askDel('rec','${r.id}')">Borrar</button></div></div>`}).join(''):'<div class="empty">Agrega lo que pagas cada mes, por ejemplo la renta el día 30 o el internet el día 15.</div>';
+  const recPend=rs.reduce((a,r)=>a+recFalta(r,ymA),0);
+  $('recs').innerHTML=rs.length?`<div class="calsum" style="margin-top:0"><span>Falta este mes</span><b>${fm(recPend)}</b></div>`+rs.map(r=>{const pg=recPagado(r,ymA),fe=recFecha(r,ymA),d=dias(fe),ap=recAp(r,ymA),fa=recFalta(r,ymA),p=pg?100:Math.min(100,ap/r.monto*100);
+    const st=pg?'<span class="tag">Pagado</span>':d<0?'<span class="tag warn">Vencido</span>':d===0?'<span class="tag warn">Hoy</span>':`<span class="tag">en ${d} día${d===1?'':'s'}</span>`;
+    return `<div class="card"><div class="h"><b>${esc(r.nombre)}</b><span class="num nowrap">${fm(r.monto)}</span></div><div class="meta">Día ${r.dia} ${st}</div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">${pg?'Próximo '+fd(recNext(r)):`Llevas ${fm(ap)} · faltan <b style="color:var(--ink)">${fm(fa)}</b>`}</div><div class="acts">${pg?`<button class="btn sm" onclick="recDesmarcar('${r.id}')">Desmarcar</button>`:`<button class="btn pri sm" onclick="openForm('recadd','${r.id}')">+ Añadir</button><button class="btn sm" onclick="recPagar('${r.id}')">Pagado</button>`}<button class="btn sm" onclick="openForm('rec','${r.id}')">Editar</button></div></div>`}).join(''):'<div class="empty">Renta, internet, suscripciones…</div>';
 }
 
 // ---- Formularios ----
@@ -369,9 +370,9 @@ const F={
   rec:()=>{const r=S.rec.find(x=>x.id===cur.ref);return `<h2>${r?'Editar pago recurrente':'Nuevo pago recurrente'}</h2><label class="f"><span>¿Qué pagas cada mes?</span><input name="nombre" required maxlength="40" value="${r?esc(r.nombre):''}" placeholder="Renta, internet, Spotify…"></label>
    <label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required value="${r?r.monto:''}"></label>
    <label class="f"><span>Día del mes en que se paga</span><input name="dia" type="number" inputmode="numeric" min="1" max="31" step="1" required value="${r?r.dia:''}" placeholder="5, 15, 30…"></label>
-   <p class="hint">Si el mes tiene menos días (como febrero), se toma el último día del mes.</p>
    <label class="f"><span>Categoría</span><select name="cat">${CATS.map(c=>`<option${r&&r.cat===c?' selected':''}>${c}</option>`).join('')}</select></label>
-   <label class="f"><span>¿De qué apartado sale?</span><select name="ap">${apOpts(r?r.ap:(S.cta[0]||{}).id)}</select></label>`},
+   <label class="f"><span>¿De qué apartado sale?</span><select name="ap">${apOpts(r?r.ap:(S.cta[0]||{}).id)}</select></label>${r?`<button type="button" class="btn" style="width:100%;margin-bottom:12px;color:var(--red)" onclick="askDel('rec','${r.id}')">Borrar pago</button>`:''}`},
+  recadd:()=>{const r=S.rec.find(x=>x.id===cur.ref);return `<h2>Añadir a ${esc(r?r.nombre:'')}</h2><p class="hint" style="margin:-8px 0 14px">Faltan ${fm(r?recFalta(r,mesAct()):0)}</p><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required autofocus></label>`},
   borrar:()=>`<h2>¿Borrar este elemento?</h2><p style="color:var(--mut)">No se puede deshacer.</p>`,
   salir:()=>{const u=window.firebase&&firebase.auth().currentUser;return `<h2>Tu cuenta</h2><p style="color:var(--mut)">${esc(u?(u.email||u.displayName):'')}</p><p style="color:var(--mut);font-size:14px">Tus datos se quedan guardados en tu cuenta. Al volver a entrar con Google los verás en cualquier dispositivo.</p>`}
 };
@@ -390,6 +391,7 @@ $('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormDat
   if(k==='cta'){const c=S.cta.find(x=>x.id===ref);put('cta',{...(c||{id:uid()}),nombre:v.nombre.trim(),inicial:n(v.inicial)})}
   if(k==='meta')put('meta',{id:uid(),nombre:v.nombre.trim(),objetivo:n(v.objetivo),ahorrado:n(v.ahorrado),fecha:v.fecha||''});
   if(k==='rec'){const r=S.rec.find(x=>x.id===ref);put('rec',{pagos:{},...(r||{id:uid()}),nombre:v.nombre.trim(),monto:n(v.monto),dia:Math.min(31,Math.max(1,parseInt(v.dia)||1)),cat:v.cat,ap:v.ap||''})}
+  if(k==='recadd'){const r=S.rec.find(x=>x.id===ref);if(r){const ym=mesAct();put('rec',{...r,apt:{...(r.apt||{}),[ym]:r2(recAp(r,ym)+n(v.monto))}})}}
   if(k==='futuro')put('fut',{id:uid(),nombre:v.nombre.trim(),monto:n(v.monto),fecha:v.fecha,cat:v.cat,apartado:0,pagado:false});
   if(k==='aporte'||k==='retiro'){const m=S.meta.find(x=>x.id===ref);if(m)put('meta',addHist(m,'ahorrado',v.fecha,(k==='aporte'?1:-1)*n(v.monto)))}
   if(k==='apartar'){const f=S.fut.find(x=>x.id===ref);if(f)put('fut',addHist(f,'apartado',v.fecha,n(v.monto)))}
