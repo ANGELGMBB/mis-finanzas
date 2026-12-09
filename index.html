@@ -132,6 +132,22 @@ main{padding-top:28px}
 .f input,.f select{width:100%;min-height:50px;border:1px solid var(--line);border-radius:14px;padding:0 14px;background:var(--soft)}
 .f input:focus,.f select:focus{border-color:var(--ink);outline:0}
 .fbtns{display:flex;gap:8px;margin-top:6px}.fbtns .btn{flex:1}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.cal-nav b{font:500 17px Manrope,sans-serif}
+.cal-nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:18px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{font-size:12px;color:var(--mut);text-align:center;padding:2px 0 4px}
+.cal .d{aspect-ratio:1/1.08;border:1px solid var(--line);border-radius:12px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;font:500 14px Manrope,sans-serif}
+.cal .d small{font:500 10px Inter,sans-serif;white-space:nowrap;max-width:100%;overflow:hidden;letter-spacing:-.02em}
+.cal .d.has{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cal .d.neg{color:var(--red);border-color:var(--red)}
+.cal .d.today{border:1.5px solid var(--ink)}
+.cal .d.sel{outline:2px solid var(--ink);outline-offset:2px}
+.calsum{display:flex;justify-content:space-between;gap:10px;color:var(--mut);font-size:14px;margin:14px 0}
+.calsum b{color:var(--ink);font:500 15px Manrope,sans-serif;white-space:nowrap}
+.dayed{border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--soft);margin-bottom:12px}
+.dayed .f{margin-bottom:10px}
+.dayed .f input{background:var(--card)}
 .toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;display:none;z-index:20;white-space:nowrap}
 </style>
 <nav class="tabs" id="tabs">
@@ -263,11 +279,11 @@ function render(){
   // metas
   $('metas').innerHTML=S.meta.length?S.meta.map(m=>{const p=Math.min(100,(m.ahorrado||0)/m.objetivo*100),falta=Math.max(0,m.objetivo-(m.ahorrado||0));
     let sug='';if(m.fecha&&falta>0){const ms2=Math.max(1,Math.ceil(dias(m.fecha)/30));sug=` · ahorra ${fm(Math.ceil(falta/ms2))} al mes`}
-    return `<div class="card"><div class="h"><b>${esc(m.nombre)}</b><span class="num nowrap">${Math.round(p)}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">${fm(m.ahorrado||0)} de ${fm(m.objetivo)}${m.fecha?' · para el '+fd(m.fecha):''}${sug}</div><div class="acts"><button class="btn pri sm" onclick="openForm('aporte','${m.id}')">+ Aportar</button><button class="btn sm" onclick="openForm('retiro','${m.id}')">Retirar</button><button class="btn sm" onclick="askDel('meta','${m.id}')">Borrar</button></div></div>`}).join(''):'<div class="empty">Crea tu primera meta: un viaje, una laptop, un fondo de emergencia…</div>';
+    return `<div class="card"><div class="h"><b>${esc(m.nombre)}</b><span class="num nowrap">${Math.round(p)}%</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">${fm(m.ahorrado||0)} de ${fm(m.objetivo)}${(m.hist||[]).length?' · último aporte '+fd(m.hist[m.hist.length-1].f):''}${m.fecha?' · para el '+fd(m.fecha):''}${sug}</div><div class="acts"><button class="btn pri sm" onclick="openForm('aporte','${m.id}')">+ Aportar</button><button class="btn sm" onclick="openCal('meta','${m.id}')">Calendario</button><button class="btn sm" onclick="openForm('retiro','${m.id}')">Retirar</button><button class="btn sm" onclick="askDel('meta','${m.id}')">Borrar</button></div></div>`}).join(''):'<div class="empty">Crea tu primera meta: un viaje, una laptop, un fondo de emergencia…</div>';
   // futuros
   const fs=[...S.fut].sort((a,b)=>(a.pagado-b.pagado)||a.fecha.localeCompare(b.fecha));
   $('futs').innerHTML=fs.length?fs.map(f=>{const p=Math.min(100,(f.apartado||0)/f.monto*100);
-    return `<div class="card" style="${f.pagado?'opacity:.55':''}"><div class="h"><b>${esc(f.nombre)}</b><span class="num nowrap">${fm(f.monto)}</span></div><div class="meta">${esc(f.cat)} · ${fd(f.fecha)} ${f.pagado?'<span class="tag">Pagado</span>':futTag(f)}</div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">Apartado ${fm(f.apartado||0)} · faltan ${fm(Math.max(0,f.monto-(f.apartado||0)))}</div>${f.pagado?`<div class="acts"><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`:`<div class="acts"><button class="btn pri sm" onclick="openForm('apartar','${f.id}')">+ Apartar</button><button class="btn sm" onclick="pagar('${f.id}')">Marcar pagado</button><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`}</div>`}).join(''):'<div class="empty">Agrega pagos que sabes que vienen: inscripción, regalos de diciembre, seguro del auto…</div>';
+    return `<div class="card" style="${f.pagado?'opacity:.55':''}"><div class="h"><b>${esc(f.nombre)}</b><span class="num nowrap">${fm(f.monto)}</span></div><div class="meta">${esc(f.cat)} · ${fd(f.fecha)} ${f.pagado?'<span class="tag">Pagado</span>':futTag(f)}</div><div class="bar"><i style="width:${p}%"></i></div><div class="meta">Apartado ${fm(f.apartado||0)} · faltan ${fm(Math.max(0,f.monto-(f.apartado||0)))}</div>${f.pagado?`<div class="acts"><button class="btn sm" onclick="openCal('fut','${f.id}')">Calendario</button><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`:`<div class="acts"><button class="btn pri sm" onclick="openForm('apartar','${f.id}')">+ Apartar</button><button class="btn sm" onclick="openCal('fut','${f.id}')">Calendario</button><button class="btn sm" onclick="pagar('${f.id}')">Marcar pagado</button><button class="btn sm" onclick="askDel('fut','${f.id}')">Borrar</button></div>`}</div>`}).join(''):'<div class="empty">Agrega pagos que sabes que vienen: inscripción, regalos de diciembre, seguro del auto…</div>';
 }
 
 // ---- Formularios ----
@@ -285,9 +301,9 @@ const F={
    <label class="f"><span>Monto estimado</span><input name="monto" type="number" inputmode="decimal" min="1" step="0.01" required></label>
    <label class="f"><span>Fecha en que lo pagarás</span><input name="fecha" type="date" required></label>
    <label class="f"><span>Categoría</span><select name="cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label>`,
-  aporte:()=>`<h2>Aportar a la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label>`,
-  retiro:()=>`<h2>Retirar de la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label>`,
-  apartar:()=>`<h2>Apartar dinero</h2><label class="f"><span>Monto a apartar</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label>`,
+  aporte:()=>`<h2>Aportar a la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
+  retiro:()=>`<h2>Retirar de la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
+  apartar:()=>`<h2>Apartar dinero</h2><label class="f"><span>Monto a apartar</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
   borrar:()=>`<h2>¿Borrar este elemento?</h2><p style="color:var(--mut)">No se puede deshacer.</p>`,
   salir:()=>{const u=window.firebase&&firebase.auth().currentUser;return `<h2>Tu cuenta</h2><p style="color:var(--mut)">${esc(u?(u.email||u.displayName):'')}</p><p style="color:var(--mut);font-size:14px">Tus datos se quedan guardados en tu cuenta. Al volver a entrar con Google los verás en cualquier dispositivo.</p>`}
 };
@@ -305,13 +321,52 @@ $('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormDat
   if(k==='mov')put('mov',{id:uid(),t:v.t,monto:n(v.monto),cat:v.cat,nota:v.nota.trim(),fecha:v.fecha});
   if(k==='meta')put('meta',{id:uid(),nombre:v.nombre.trim(),objetivo:n(v.objetivo),ahorrado:n(v.ahorrado),fecha:v.fecha||''});
   if(k==='futuro')put('fut',{id:uid(),nombre:v.nombre.trim(),monto:n(v.monto),fecha:v.fecha,cat:v.cat,apartado:0,pagado:false});
-  if(k==='aporte'||k==='retiro'){const m=S.meta.find(x=>x.id===ref);if(m)put('meta',{...m,ahorrado:Math.max(0,n((m.ahorrado||0)+(k==='aporte'?1:-1)*n(v.monto)))})}
-  if(k==='apartar'){const f=S.fut.find(x=>x.id===ref);if(f)put('fut',{...f,apartado:n((f.apartado||0)+n(v.monto))})}
+  if(k==='aporte'||k==='retiro'){const m=S.meta.find(x=>x.id===ref);if(m)put('meta',addHist(m,'ahorrado',v.fecha,(k==='aporte'?1:-1)*n(v.monto)))}
+  if(k==='apartar'){const f=S.fut.find(x=>x.id===ref);if(f)put('fut',addHist(f,'apartado',v.fecha,n(v.monto)))}
+  if(k==='cal'){const it=calItem();if(it){const dl=n(v.monto)-dayAmt(it,cur.sel);if(dl)put(cur.ref.kind,addHist(it,cur.fld,cur.sel,dl));toast('Guardado');drawCal()}return}
   if(k==='borrar')del(ref.kind,ref.id);
   if(k==='salir'){firebase.auth().signOut();close();return}
   close();toast(k==='borrar'?'Borrado':'Guardado');
 };
 window.pagar=id=>{const f=S.fut.find(x=>x.id===id);if(!f)return;put('fut',{...f,pagado:true});put('mov',{id:uid(),t:'gasto',monto:f.monto,cat:f.cat,nota:f.nombre,fecha:hoy()});toast('Pagado y registrado como gasto')};
+
+// ---- Calendario de aportes ----
+const r2=x=>Math.round(x*100)/100;
+const dayAmt=(it,f)=>(it.hist||[]).filter(h=>h.f===f).reduce((a,h)=>a+h.m,0);
+function addHist(it,fld,f,delta){
+  const h=(it.hist||[]).map(x=>({...x}));const e=h.find(x=>x.f===f);
+  if(e)e.m=r2(e.m+delta);else h.push({f,m:r2(delta)});
+  return{...it,hist:h.filter(x=>x.m!==0).sort((a,b)=>a.f.localeCompare(b.f)),[fld]:Math.max(0,r2((it[fld]||0)+delta))};
+}
+const fmS=n=>Math.abs(n)>=10000?new Intl.NumberFormat('es-MX',{notation:'compact',maximumFractionDigits:1}).format(n):fm(n);
+const calItem=()=>cur.ref&&(cur.ref.kind==='meta'?S.meta:S.fut).find(x=>x.id===cur.ref.id);
+window.openCal=(kind,id)=>{cur={k:'cal',ref:{kind,id},fld:kind==='meta'?'ahorrado':'apartado',ym:hoy().slice(0,7),sel:hoy()};$('sheet').classList.add('on');drawCal()};
+function drawCal(){
+  const it=calItem(),fo=$('form');if(!it){close();return}
+  const[y,m]=cur.ym.split('-').map(Number),days=new Date(y,m,0).getDate(),off=(new Date(y,m-1,1).getDay()+6)%7;
+  const map={};(it.hist||[]).forEach(h=>map[h.f]=(map[h.f]||0)+h.m);
+  let cells=['L','M','M','J','V','S','D'].map(d=>`<div class="wd">${d}</div>`).join('')+'<div></div>'.repeat(off);
+  let tot=0,cnt=0;
+  for(let d=1;d<=days;d++){const k=cur.ym+'-'+pad(d),a=map[k]||0;if(a){tot+=a;cnt++}
+    cells+=`<button type="button" class="d${a>0?' has':''}${a<0?' neg':''}${k===hoy()?' today':''}${k===cur.sel?' sel':''}" data-d="${k}" aria-label="${fd(k)}${a?' '+fm(a):''}"><span>${d}</span>${a?`<small>${a<0?'−':''}${fmS(Math.abs(a))}</small>`:''}</button>`}
+  const sa=map[cur.sel]||0,meta=cur.ref.kind==='meta';
+  const goal=meta?it.objetivo:it.monto;
+  fo.innerHTML=`<h2>${esc(it.nombre)}</h2>
+   <div class="meta" style="color:var(--mut);font-size:14px;margin:-10px 0 10px">${meta?'Ahorrado':'Apartado'} ${fm(it[cur.fld]||0)} de ${fm(goal)}</div>
+   <div class="bar" style="margin-bottom:14px"><i style="width:${Math.min(100,(it[cur.fld]||0)/goal*100)}%"></i></div>
+   <div class="cal-nav"><button type="button" data-nav="-1" aria-label="Mes anterior">‹</button><b>${new Date(y,m-1,1).toLocaleDateString('es-MX',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())}</b><button type="button" data-nav="1" aria-label="Mes siguiente">›</button></div>
+   <div class="cal">${cells}</div>
+   <div class="calsum"><span>Este mes, ${cnt} día${cnt===1?'':'s'} con ${meta?'aportes':'dinero apartado'}</span><b>${fm(tot)}</b></div>
+   <div class="dayed"><label class="f"><span>${fd(cur.sel)} · ¿cuánto ${meta?'metiste':'apartaste'} ese día?${meta?' (usa − para retiros)':''}</span><input name="monto" type="number" inputmode="decimal" step="0.01" value="${sa||''}" placeholder="0"></label>
+   <div class="fbtns"><button type="button" class="btn" id="cancel">Cerrar</button>${sa?'<button type="button" class="btn" data-quitar="1">Quitar</button>':''}<button class="btn pri">Guardar</button></div></div>`;
+  $('cancel').onclick=close;
+}
+$('form').addEventListener('click',e=>{
+  if(cur.k!=='cal')return;const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.d){cur.sel=b.dataset.d;drawCal();return}
+  if(b.dataset.nav){const[y,m]=cur.ym.split('-').map(Number),dt=new Date(y,m-1+Number(b.dataset.nav),1);cur.ym=dt.getFullYear()+'-'+pad(dt.getMonth()+1);cur.sel=cur.ym===hoy().slice(0,7)?hoy():cur.ym+'-01';drawCal();return}
+  if(b.dataset.quitar){const it=calItem();if(it){put(cur.ref.kind,addHist(it,cur.fld,cur.sel,-dayAmt(it,cur.sel)));toast('Quitado');drawCal()}}
+});
 
 // ---- Navegación ----
 const tabs=$('tabs');
