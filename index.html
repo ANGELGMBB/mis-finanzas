@@ -91,9 +91,17 @@ main{padding-top:28px}
 .seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tag{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
 .tag.warn{border-color:var(--red);color:var(--red)}
+.aps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ap{text-align:left;border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:var(--sh);padding:14px;min-height:92px}
+.ap small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap b{display:block;font:400 22px Manrope,sans-serif;letter-spacing:-.02em;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap b.neg{color:var(--red)}
+.ap.add{display:grid;place-items:center;color:var(--mut);border-style:dashed;box-shadow:none;font-weight:500}
+.hint{color:var(--mut);font-size:13px;margin:-6px 0 12px}
 </style>
 <main class="wrap">
   <section class="view on" id="v-inicio">
+    <div class="sec"><h2>Apartados</h2><div id="aps"></div></div>
     <div class="sec"><h2>Gastos por categoría</h2><div id="cats"></div></div>
     <div class="sec"><h2>Próximos gastos</h2><div id="prox"></div></div>
     <div class="sec"><h2>Últimos movimientos</h2><div id="ult"></div></div>
@@ -101,6 +109,7 @@ main{padding-top:28px}
   <section class="view" id="v-gastos">
     <h2>Movimientos</h2>
     <div class="seg" id="segMov"><button data-f="todos" class="on">Todos</button><button data-f="gasto">Gastos</button><button data-f="ingreso">Ingresos</button></div>
+    <div class="seg" id="segAp"></div>
     <div id="movs"></div>
   </section>
   <section class="view" id="v-ahorro">
@@ -175,7 +184,7 @@ main{padding-top:28px}
 {
 const CATS=['Comida','Transporte','Casa','Servicios','Escuela','Salud','Entretenimiento','Ropa','Suscripciones','Otros'];
 const ICATS=['Sueldo','Ventas','Beca','Regalo','Otros'];
-let S={mov:[],meta:[],fut:[]};
+let S={mov:[],meta:[],fut:[],cta:[]};
 let db=null,col=null,live=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -205,7 +214,7 @@ function importLocal(){
   let r=null;try{r=JSON.parse(localStorage.getItem(OLD)||'null')}catch(e){}
   if(!r||!col)return;
   const b=col.firestore.batch();let n=0;
-  ['mov','meta','fut'].forEach(k=>(r[k]||[]).forEach(x=>{b.set(col.doc(x.id),{...x,kind:k});n++}));
+  ['mov','meta','fut','cta'].forEach(k=>(r[k]||[]).forEach(x=>{b.set(col.doc(x.id),{...x,kind:k});n++}));
   if(!n)return;
   b.commit().then(()=>{try{localStorage.removeItem(OLD)}catch(e){}toast('Importamos '+n+' registros de este dispositivo')}).catch(()=>{});
 }
@@ -225,12 +234,12 @@ async function connect(){
   auth.getRedirectResult().catch(e=>showLogin('No se pudo iniciar sesión ('+e.code+')'));
   auth.onAuthStateChanged(u=>{
     if(unsub){unsub();unsub=null}
-    if(!u){col=null;S={mov:[],meta:[],fut:[]};render();showLogin();$('sync').textContent='';return}
+    if(!u){col=null;S={mov:[],meta:[],fut:[],cta:[]};render();showLogin();$('sync').textContent='';return}
     setUser(u);$('sync').textContent='Conectando…';
     col=fdb.collection('users').doc(u.uid).collection('items');
     let first=true;
     unsub=col.onSnapshot({includeMetadataChanges:true},snap=>{
-      const n={mov:[],meta:[],fut:[]};
+      const n={mov:[],meta:[],fut:[],cta:[]};
       snap.docs.forEach(d=>{const x={...d.data()};const k=x.kind;delete x.kind;if(n[k])n[k].push(x)});
       if(first&&!snap.metadata.fromCache){first=false;if(!snap.docs.length)importLocal()}
       S=n;render();
@@ -258,14 +267,22 @@ function totals(){
 }
 
 // ---- Render ----
-const movRow=m=>`<div class="row"><div class="ic">${esc(m.cat.slice(0,2))}</div><div class="tx"><b>${esc(m.nota||m.cat)}</b><small>${esc(m.cat)} · ${fd(m.fecha)}</small></div><div class="am ${m.t==='gasto'?'neg':''}">${m.t==='gasto'?'−':'+'}${fm(m.monto)}</div><button class="del" aria-label="Borrar" onclick="askDel('mov','${m.id}')">×</button></div>`;
+const movRow=m=>`<div class="row"><div class="ic">${esc(m.cat.slice(0,2))}</div><div class="tx"><b>${esc(m.nota||m.cat)}</b><small>${esc(m.cat)} · ${fd(m.fecha)}${m.ap&&apName(m.ap)?' · '+esc(apName(m.ap)):''}</small></div><div class="am ${m.t==='gasto'?'neg':''}">${m.t==='gasto'?'−':'+'}${fm(m.monto)}</div><button class="del" aria-label="Borrar" onclick="askDel('mov','${m.id}')">×</button></div>`;
 const futTag=f=>{const d=dias(f.fecha);return d<0?`<span class="tag warn">Vencido</span>`:d===0?`<span class="tag warn">Hoy</span>`:`<span class="tag">en ${d} día${d===1?'':'s'}</span>`};
-let fMov='todos';
+let fMov='todos',fAp='';
+const apName=id=>(S.cta.find(c=>c.id===id)||{}).nombre||'';
+const apSaldo=c=>r2((c.inicial||0)+S.mov.filter(m=>m.ap===c.id).reduce((a,m)=>a+(m.t==='ingreso'?m.monto:-m.monto),0));
+const apOpts=sel=>S.cta.map(c=>`<option value="${esc(c.id)}"${c.id===sel?' selected':''}>${esc(c.nombre)} · ${fm(apSaldo(c))}</option>`).join('')+`<option value=""${sel?'':' selected'}>Sin apartado</option>`;
+let lastAp='';
+window.seedAps=()=>{['Salario','Emergencia','Ahorro'].forEach(n=>put('cta',{id:uid(),nombre:n,inicial:0}));toast('Apartados creados')};
 function render(){
   const t=totals();
   $('mesTxt').textContent=new Date().toLocaleDateString('es-MX',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase());
   $('saldo').textContent=fm(t.i-t.g);$('saldo').classList.toggle('neg',t.i-t.g<0);
   $('kGasto').textContent=fm(t.g);$('kAhorro').textContent=fm(t.ah);$('kFut').textContent=fm(Math.max(0,t.f30));
+  // apartados
+  $('aps').innerHTML=S.cta.length?`<div class="aps">${S.cta.map(c=>{const b=apSaldo(c);return `<button class="ap" onclick="openForm('cta','${c.id}')"><small>${esc(c.nombre)}</small><b class="${b<0?'neg':''}">${fm(b)}</b></button>`}).join('')}<button class="ap add" onclick="openForm('cta')">+ Nuevo apartado</button></div>`:`<div class="empty">Separa tu dinero en apartados, por ejemplo Salario, Emergencia y Ahorro. Cada gasto sale de uno y cada ingreso entra a uno.</div><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" onclick="seedAps()">Crear Salario, Emergencia y Ahorro</button><button class="btn" onclick="openForm('cta')">+ Otro</button></div>`;
+  $('segAp').innerHTML=S.cta.length?[['','Todos los apartados'],...S.cta.map(c=>[c.id,c.nombre])].map(([id,n])=>`<button data-a="${esc(id)}" class="${fAp===id?'on':''}">${esc(n)}</button>`).join(''):'';
   // categorías
   const by={};delMes().filter(m=>m.t==='gasto').forEach(m=>by[m.cat]=(by[m.cat]||0)+m.monto);
   const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=cs[0]?.[1]||1;
@@ -274,7 +291,7 @@ function render(){
   $('prox').innerHTML=pf.length?pf.map(f=>`<div class="row"><div class="ic">${fd(f.fecha).split(' ')[0]}</div><div class="tx"><b>${esc(f.nombre)}</b><small>${fd(f.fecha)} · apartado ${fm(f.apartado||0)}</small></div><div class="am">${fm(f.monto)}</div></div>`).join(''):'<div class="empty">Sin gastos futuros planeados.</div>';
   const ms=[...S.mov].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
   $('ult').innerHTML=ms.length?ms.slice(0,5).map(movRow).join(''):'<div class="empty">Sin movimientos todavía.</div>';
-  const fl=ms.filter(m=>fMov==='todos'||m.t===fMov);
+  const fl=ms.filter(m=>(fMov==='todos'||m.t===fMov)&&(!fAp||m.ap===fAp));
   $('movs').innerHTML=fl.length?fl.map(movRow).join(''):'<div class="empty">Nada por aquí.</div>';
   // metas
   $('metas').innerHTML=S.meta.length?S.meta.map(m=>{const p=Math.min(100,(m.ahorrado||0)/m.objetivo*100),falta=Math.max(0,m.objetivo-(m.ahorrado||0));
@@ -291,6 +308,7 @@ const F={
   mov:()=>`<h2>Nuevo movimiento</h2><div class="seg" id="tsel"><button type="button" data-t="gasto" class="on">Gasto</button><button type="button" data-t="ingreso">Ingreso</button></div><input type="hidden" name="t" value="gasto">
    <label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" required autofocus></label>
    <label class="f"><span>Categoría</span><select name="cat" id="catSel">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label>
+   <label class="f"><span id="apLbl">¿De qué apartado sale?</span><select name="ap" id="apSel">${apOpts(lastAp&&S.cta.some(c=>c.id===lastAp)?lastAp:(S.cta[0]||{}).id)}</select></label>${S.cta.length?'':'<p class="hint">Aún no tienes apartados. Créalos en Inicio.</p>'}
    <label class="f"><span>Descripción (opcional)</span><input name="nota" maxlength="60"></label>
    <label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
   meta:()=>`<h2>Nueva meta de ahorro</h2><label class="f"><span>¿Para qué ahorras?</span><input name="nombre" required maxlength="40"></label>
@@ -304,6 +322,8 @@ const F={
   aporte:()=>`<h2>Aportar a la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
   retiro:()=>`<h2>Retirar de la meta</h2><label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
   apartar:()=>`<h2>Apartar dinero</h2><label class="f"><span>Monto a apartar</span><input name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required autofocus></label><label class="f"><span>Fecha</span><input name="fecha" type="date" value="${hoy()}" required></label>`,
+  cta:()=>{const c=S.cta.find(x=>x.id===cur.ref);return `<h2>${c?'Editar apartado':'Nuevo apartado'}</h2>${c?`<p class="hint" style="margin:-8px 0 14px">Saldo actual ${fm(apSaldo(c))}</p>`:''}<label class="f"><span>Nombre</span><input name="nombre" required maxlength="30" value="${c?esc(c.nombre):''}" placeholder="Salario, Emergencia, Ahorro…"></label>
+   <label class="f"><span>Saldo inicial (lo que ya tienes ahí)</span><input name="inicial" type="number" inputmode="decimal" step="0.01" value="${c?(c.inicial||0):0}"></label>${c?`<button type="button" class="btn" style="width:100%;margin-bottom:12px;color:var(--red)" onclick="askDel('cta','${c.id}')">Borrar apartado</button>`:''}`},
   borrar:()=>`<h2>¿Borrar este elemento?</h2><p style="color:var(--mut)">No se puede deshacer.</p>`,
   salir:()=>{const u=window.firebase&&firebase.auth().currentUser;return `<h2>Tu cuenta</h2><p style="color:var(--mut)">${esc(u?(u.email||u.displayName):'')}</p><p style="color:var(--mut);font-size:14px">Tus datos se quedan guardados en tu cuenta. Al volver a entrar con Google los verás en cualquier dispositivo.</p>`}
 };
@@ -311,14 +331,15 @@ let cur={};
 window.openForm=(k,ref)=>{cur={k,ref};const fo=$('form');
   fo.innerHTML=F[k]()+`<div class="fbtns"><button type="button" class="btn" id="cancel">Cancelar</button><button class="btn pri">${k==='borrar'?'Borrar':k==='salir'?'Cerrar sesión':'Guardar'}</button></div>`;
   $('sheet').classList.add('on');$('cancel').onclick=close;
-  const ts=$('tsel');if(ts)ts.onclick=e=>{const b=e.target.closest('button');if(!b)return;ts.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fo.t.value=b.dataset.t;$('catSel').innerHTML=(b.dataset.t==='gasto'?CATS:ICATS).map(c=>`<option>${c}</option>`).join('')};
+  const ts=$('tsel');if(ts)ts.onclick=e=>{const b=e.target.closest('button');if(!b)return;ts.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fo.t.value=b.dataset.t;$('catSel').innerHTML=(b.dataset.t==='gasto'?CATS:ICATS).map(c=>`<option>${c}</option>`).join('');$('apLbl').textContent=b.dataset.t==='gasto'?'¿De qué apartado sale?':'¿A qué apartado entra?'};
   setTimeout(()=>fo.querySelector('input:not([type=hidden])')?.focus(),50);
 };
 window.askDel=(kind,id)=>openForm('borrar',{kind,id});
 const close=()=>$('sheet').classList.remove('on');
 $('sheet').onclick=e=>{if(e.target.id==='sheet')close()};
 $('form').onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const n=x=>Math.round(parseFloat(x||0)*100)/100;const{k,ref}=cur;
-  if(k==='mov')put('mov',{id:uid(),t:v.t,monto:n(v.monto),cat:v.cat,nota:v.nota.trim(),fecha:v.fecha});
+  if(k==='mov'){lastAp=v.ap||'';put('mov',{id:uid(),t:v.t,monto:n(v.monto),cat:v.cat,ap:v.ap||'',nota:v.nota.trim(),fecha:v.fecha})}
+  if(k==='cta'){const c=S.cta.find(x=>x.id===ref);put('cta',{...(c||{id:uid()}),nombre:v.nombre.trim(),inicial:n(v.inicial)})}
   if(k==='meta')put('meta',{id:uid(),nombre:v.nombre.trim(),objetivo:n(v.objetivo),ahorrado:n(v.ahorrado),fecha:v.fecha||''});
   if(k==='futuro')put('fut',{id:uid(),nombre:v.nombre.trim(),monto:n(v.monto),fecha:v.fecha,cat:v.cat,apartado:0,pagado:false});
   if(k==='aporte'||k==='retiro'){const m=S.meta.find(x=>x.id===ref);if(m)put('meta',addHist(m,'ahorrado',v.fecha,(k==='aporte'?1:-1)*n(v.monto)))}
@@ -372,6 +393,7 @@ $('form').addEventListener('click',e=>{
 const tabs=$('tabs');
 function go(v){tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));window.scrollTo(0,0)}
 tabs.onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)};
+$('segAp').onclick=e=>{const b=e.target.closest('button');if(!b)return;fAp=b.dataset.a;render()};
 $('segMov').onclick=e=>{const b=e.target.closest('button');if(!b)return;fMov=b.dataset.f;$('segMov').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
 $('fab').onclick=()=>{const v=tabs.querySelector('.on').dataset.v;openForm(v==='ahorro'?'meta':v==='futuro'?'futuro':'mov')};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
